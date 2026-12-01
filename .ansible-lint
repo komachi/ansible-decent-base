@@ -1,0 +1,7 @@
+exclude_paths:
+  - .cache/
+  - ~/.ansible
+  - roles/networking/files/stubby.yml
+offline: true
+skip_list:
+  - yaml[line-length]

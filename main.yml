@@ -1,0 +1,553 @@
+---
+- name: ansible-decent-base # noqa: name[casing]
+  hosts: all
+  become: true
+  gather_facts: true
+  roles:
+    - role: debops.debops.global_handlers
+    - role: debops.debops.apt_preferences
+      tags:
+        - repos
+    - role: debops.debops.apt
+      tags:
+        - repos
+    - role: debops.debops.extrepo
+      tags:
+        - repos
+        - extrepo
+    - role: debops.debops.apt_install
+      tags:
+        - packages
+    - role: debops.debops.grub
+      tags:
+        - boot
+    - role: debops.debops.unattended_upgrades
+      tags:
+        - unattended-upgrades
+    - role: debops.debops.libuser
+      tags:
+        - users
+    - role: debops.debops.users
+      tags:
+        - users
+    - role: debops.debops.system_groups
+      tags:
+        - users
+        - groups
+    - role: debops.debops.locales
+      tags:
+        - locale
+    - role: locales
+      tags:
+        - locale
+    - debops.debops.sysctl
+    - role: debops.debops.secret
+      vars:
+        secret__directories:
+          - sysfs/dependent_config/{{ inventory_hostname }}
+    - debops.debops.sysfs
+    - role: devsec.hardening.ssh_hardening
+      tags:
+        - hardering
+    - role: debops.debops.journald
+      tags:
+        - logs
+        - journald
+    - role: debops.debops.logrotate
+      tags:
+        - logs
+        - logrotate
+    - role: dns
+      tags:
+        - dns
+    - role: timezone
+      tags:
+        - time
+    - role: debops.debops.ntp
+      tags:
+        - time
+    - debops.debops.kmod
+    - role: debops.debops.python
+      tags:
+        - python
+    - gantsign.keyboard
+    - role: apparmor
+      tags:
+        - hardering
+        - apparmor
+    - role: oomd
+      tags:
+        - oomd
+    - role: containers
+      tags:
+        - containers
+    - role: tor
+      tags:
+        - tor
+    - role: i2p
+      tags:
+        - i2p
+    - role: firewall
+      tags:
+        - firewall
+    - role: devsec.hardening.os_hardening
+      tags:
+        - hardering
+  vars:
+    timezone: Etc/UTC
+    is_desktop: true
+    username: user
+    # gantsign.keyboard vars
+    keyboard_model: pc105
+    keyboard_layout: us
+    keyboard_options: grp:caps_toggle,compose:ralt,grp_led:scroll
+    # dev-sec vars
+    sysctl_overwrite:
+      net.ipv6.conf.all.disable_ipv6: 0
+      net.ipv4.ip_forward: 1
+      kernel.unprivileged_userns_clone: 1
+      net.ipv4.conf.all.log_martians: 0
+      net.ipv4.conf.default.log_martians: 0
+      # https://kspp.github.io/Recommended_Settings#sysctls
+      kernel.dmesg_restrict: 1
+      kernel.yama.ptrace_scope: 3
+      net.core.bpf_jit_harden: 2
+      vm.unprivileged_userfaultfd: 0
+      fs.protected_fifos: 2
+      fs.protected_symlinks: 1
+      fs.protected_hardlinks: 1
+      fs.protected_regular: 2
+      dev.tty.legacy_tiocsti: 0
+      dev.tty.ldisc_autoload: 0
+      kernel.unprivileged_bpf_disabled: 1
+      fs.suid_dumpable: 0
+      kernel.warn_limit: 1
+      kernel.oops_limit: 1
+    os_rootuser_pw_ageing: false
+    os_user_pw_ageing: false
+    os_auth_pw_max_age: 99999
+    os_auth_pw_min_age: 0
+    os_auth_retries: 10
+    os_desktop_enable: "{{ is_desktop }}"
+    ufw_manage_defaults: false
+    ssh_server_enabled: "{{ not is_desktop }}"
+    ssh_server_hardening: true
+    ssh_use_dns: false
+    ssh_client_hardening: true
+    ssh_client_password_login: true
+    os_auditd_enabled: false
+    hidepid_option: 0
+    # debops vars
+    apt__base_packages:
+      - tor
+      - apt-transport-tor
+      - lsb-release
+      - ca-certificates
+    apt__debian_sources:
+      - name: "debian-release"
+        types: "{{ apt__archive_types }}"
+        uri: "tor+http://2s4yqjx5ul6okpp3f2gaunr2syex5jgbfpfvhxxbbjwnrsvbk5v3qbid.onion/debian"
+        suites:
+          - "{{ apt__distribution_release }}"
+        components: ["main"]
+        state: '{{ "present" if (apt__distribution == "Debian") else "ignore" }}'
+
+      - name: "debian-release"
+        uri: "tor+http://archive.debian.org/debian"
+        state: '{{ "present" if (apt__distribution == "Debian" and apt__distribution_release in apt__debian_archived_releases) else "ignore" }}'
+
+      - name: "debian-release"
+        suites:
+          - '{{ apt__distribution_release + "-updates" }}'
+        state: '{{ "present" if (apt__distribution == "Debian" and (apt__distribution_release not in apt__debian_archived_releases or apt__distribution_release in
+          apt__debian_archived_updates_releases) and apt__distribution_version != "n/a") else "ignore" }}'
+
+      - name: "debian-release"
+        components: ["non-free-firmware"]
+        state: '{{ "ignore" if (apt__distribution == "Debian" and apt__distribution_release in ["wheezy", "jessie", "stretch", "buster", "bullseye"]) else ("present"
+          if (apt__distribution == "Debian" and apt__nonfree_firmware | bool) else "ignore") }}'
+
+      - name: "debian-release"
+        components: ["contrib", "non-free"]
+        state: '{{ "present" if (apt__distribution == "Debian" and apt__nonfree | bool) else "ignore" }}'
+
+      - name: "debian-release-backports"
+        types: "{{ apt__archive_types }}"
+        uri: "tor+http://2s4yqjx5ul6okpp3f2gaunr2syex5jgbfpfvhxxbbjwnrsvbk5v3qbid.onion/debian"
+        suites:
+          - '{{ apt__distribution_release + "-backports" }}'
+        components: ["main"]
+        state: '{{ "present" if (apt__distribution == "Debian" and apt__distribution_version != "n/a") else "ignore" }}'
+
+      - name: "debian-release-backports"
+        uri: "tor+http://archive.debian.org/debian"
+        state: '{{ "present" if (apt__distribution == "Debian" and apt__distribution_release in apt__debian_archived_releases) else "ignore" }}'
+
+      - name: "debian-release-backports"
+        components: ["non-free-firmware"]
+        state: '{{ "ignore" if (apt__distribution == "Debian" and apt__distribution_release in ["wheezy", "jessie", "stretch", "buster", "bullseye"]) else ("present"
+          if (apt__distribution == "Debian" and apt__nonfree_firmware | bool) else "ignore") }}'
+
+      - name: "debian-release-backports"
+        components: ["contrib", "non-free"]
+        state: '{{ "present" if (apt__distribution == "Debian" and apt__nonfree | bool) else "ignore" }}'
+
+      - name: "debian-release-security"
+        types: "{{ apt__archive_types }}"
+        uri: "tor+http://5ajw6aqf3ep7sijnscdzw77t7xq4xjpsy335yb2wiwgouo7yfxtjlmid.onion/debian-security"
+        suites:
+          - '{{ apt__distribution_release + "-security" }}'
+        components: ["main"]
+        state: '{{ "present" if (apt__distribution == "Debian" and (apt__distribution_release not in apt__debian_archived_releases or apt__distribution_release in
+          apt__debian_archived_security_releases) and apt__distribution_version != "n/a") else "ignore" }}'
+
+      - name: "debian-release-security"
+        uri: "tor+http://archive.debian.org/debian-security"
+        state: '{{ "present" if (apt__distribution == "Debian" and apt__distribution_release in apt__debian_archived_security_releases) else "ignore" }}'
+
+      - name: "debian-release-security"
+        components: ["non-free-firmware"]
+        state: '{{ "present" if (apt__distribution == "Debian" and apt__distribution_release not in apt__debian_archived_releases and apt__distribution_release not
+          in ["buster", "bullseye"] and apt__distribution_version != "n/a" and apt__nonfree_firmware | bool) else "ignore" }}'
+
+      - name: "debian-release-security"
+        components: ["contrib", "non-free"]
+        state: '{{ "present" if (apt__distribution == "Debian" and apt__distribution_release not in apt__debian_archived_releases and apt__distribution_version !=
+          "n/a" and apt__nonfree | bool) else "ignore" }}'
+    extrepo__packages:
+      - extrepo-offline-data
+    extrepo__sources:
+      - whonix
+      - kicksecure
+      - torproject
+      - i2pd
+    extrepo__configuration:
+      - name: policies
+        config:
+          enabled_policies: [main]
+          tor: auto
+          offlinedata: true
+    sysfs__enabled: true
+    ntp__daemon_enabled: true
+    ntp__daemon: chrony
+    ntp__timezone: "{{ timezone }}"
+    journald__configuration:
+      - name: SystemMaxUse
+        value: 500M
+        state: present
+      - name: SystemKeepFree
+        value: 3G
+        state: present
+      - name: SystemMaxFiles
+        value: 10
+        state: present
+      - name: MaxFileSec
+        value: 3day
+        state: present
+    logrotate__config:
+      - state: present
+        options: |
+          daily
+          rotate 2
+          create
+          compress
+          maxage 3
+          shred
+          tabooext + .dpkg-divert
+          include /etc/logrotate.d
+    system_groups__list:
+      - name: console
+        members: "{{ username }}"
+    users__shell_packages:
+      - bash
+    users__accounts:
+      - name: "{{ username }}"
+        group: "{{ username }}"
+        groups:
+          - sudo
+          - console
+        shell: /bin/bash
+    packages:
+      - tirdad
+      - libpam-tmpdir
+      - micro
+      - bat
+      - lsd
+      - duf
+      - systemd
+      - systemd-sysv
+      - jitterentropy-rngd
+      - htop
+      - curl
+      - wget
+      - unar
+      - needrestart
+      - lm-sensors
+      - secure-delete
+      - command-not-found
+      - zstd
+      - polkitd
+      - keyutils
+      - ripgrep
+    apt_install__all_packages:
+      - "{{ packages }}"
+    apt_preferences__list:
+      - packages:
+          # firmware
+          - firmware-intel-graphics
+          - firmware-iwlwifi
+          # backported kernel
+          - linux-compiler-gcc-*
+          - linux-headers-*
+          - linux-image-*
+          - linux-kbuild-*
+          - linux-config-*
+          - linux-doc-*
+          - linux-base-*
+          - linux-binary-*
+          - linux-modules-*
+          - kernel-image-*
+          - linux-doc
+          - linux-libc-dev
+          - linux-cpupower
+          - libcpupower1
+          # systemd
+          - systemd
+          - systemd-*
+          - libnss-systemd
+          - libpam-systemd
+          - libsystemd-*
+          - libsystemd0
+          - dbus-broker
+          - init-system-helpers
+          # pipewire
+          - pipewire
+          - wireplumber
+          - libpipewire-*
+          - libwireplumber-*
+          - pipewire-*
+          - libspa-*
+          - wireplumber-*
+          - alsa-ucm-conf
+          - libasound2t64
+          # yt-dlp
+          - yt-dlp
+          # scrcpy
+          - scrcpy
+          # streamlink
+          - streamlink
+          - python3-streamlink
+          # feather-wallet
+          - feather-wallet
+          # tlp
+          - tlp
+          - tlp-*
+          - smartmontools
+          # calibre
+          - calibre
+          - calibre-bin
+          # shellcheck
+          - shellcheck
+          # caddy
+          - caddy
+          # kicad
+          - kicad
+          # golang
+          - golang
+          - golang-*
+          # waydroid
+          - waydroid
+          - python3-gbinder
+          - libgbinder1
+          # wayland
+          - wayland-protocols
+          - libwayland-*
+          # 0ad
+          - 0ad
+          - 0ad-data
+          - 0ad-data-common
+          # dino-im
+          - dino-im
+          - dino-im-common
+          # fwupd
+          - fwupd
+          - libfwupd3
+          # libreoffice
+          - uno-libs-private
+          - ure
+          - ure-java
+          - liblibreoffice-*
+          - libunoloader-java
+          - python3-uno
+          - libreoffice-*
+          - libofficebean-java
+          - libuno-*
+          - liborcus-*
+          # wireguard
+          - wireguard
+          - wireguard-tools
+          # electrum
+          - electrum
+          - python3-electrum
+          - python3-aiorpcx
+          - python3-electrum-aionostr
+          - python3-electrum-ecc
+          - libsecp256k1-6
+          # qbittorent
+          - qbittorent
+        backports:
+          - trixie
+        priority: 500
+      - "{{ apt_preferences__preset_list | list }}"
+      - suffix: _tor
+        package: tor
+        raw: |
+          Explanation: Prefer official tor packages
+          Package: tor deb.torproject.org-keyring tor-dbgsym tor-geoipdb
+          Pin: release o=TorProject,n={{ ansible_distribution_release }}
+          Pin-Priority: 600
+      - suffix: _nodejs
+        raw: |
+          Explanation: Prefer nodesource packages
+          Package: nodejs nsolid
+          Pin: release a=nodistro,n=nodistro
+          Pin-Priority: 600
+    apt_install__default_alternatives: []
+    apt__install_recommends: false
+    apt__install_suggests: false
+    apt__configuration:
+      - name: seccomp
+        filename: 01-seccomp.conf
+        comment: Enable seccomp sanboxing
+        raw: |
+          APT::Sandbox::Seccomp "true";
+        state: present
+      - name: onion-changelog
+        filename: 02-onion-changelog.conf
+        comment: Download changelogs via Tor
+        raw: |
+          Acquire::Changelogs::URI::Override::Origin::Debian "tor+http://4inahjbeyrmqzhvqbsgtcmoibz47joueo3f44rgidig6xdzmljue7uyd.onion/changelogs/@CHANGEPATH@_changelog";
+        state: present
+      - name: disable-clearnet
+        filename: 03-disable-clearnet.conf
+        comment: Disable clearnet mirrors
+        raw: |
+          Dir::Bin::Methods::http "false";
+          # don't blacklist https as vscodium repo doesnt allow tor
+          # Dir::Bin::Methods::https "false";
+        state: present
+    apt__nonfree: true
+    apt__nonfree_firmware: true
+    apparmor__mail_to: false
+    sysctl__parameters:
+      - name: virtual_memory
+        comment: https://wiki.archlinux.org/index.php/Sysctl#Virtual_memory
+        options:
+          - vm.dirty_ratio: 3
+          - vm.dirty_background_ratio: 2
+          - vm.swappiness: 5
+          - vm.vfs_cache_pressure: 30
+      - name: inotify
+        options:
+          - fs.inotify.max_user_watches: 4194304
+          - fs.inotify.max_user_instances: 8192
+      - name: net
+        options:
+          - net.core.netdev_max_backlog: 16384
+          - net.core.somaxconn: 8192
+          - net.ipv4.tcp_fastopen: 3
+    python__v3: true
+    python__v2: false
+    python__packages3:
+      - python3-dev
+      - python-is-python3
+      - python3-pip
+      - python3-setuptools
+    locales__packages:
+      - localepurge
+    locales__system_lang: en_US.UTF-8
+    kmod__load:
+      - name: tun
+      - name: ntsync
+    kmod__modules:
+      # watchdog modules
+      - name: sp5100_tco
+        state: blacklist
+      - name: iTCO_wdt
+        state: blacklist
+      - name: iTCO_vendor_support
+        state: blacklist
+      # https://github.com/GrapheneOS/infrastructure/blob/main/etc/modprobe.d/local.conf
+      - name: cdrom
+        state: blacklist
+      - name: floppy
+        state: blacklist
+      - name: intel_agp
+        state: blacklist
+      - name: joydev
+        state: blacklist
+      - name: ip_tables
+        state: blacklist
+      - name: pcspkr
+        state: blacklist
+      - name: snd_intel8x0
+        state: blacklist
+      - name: sr_mod
+        state: blacklist
+      - name: virtio_balloon
+        state: blacklist
+      - name: virtio_console
+        state: blacklist
+    grub__timeout_hardware: 1
+    grub__timeout_virtual: 1
+    grub__configuration:
+      - name: cmdline_linux_default
+        value:
+          # silent boot
+          # https://wiki.archlinux.org/index.php/Silent_boot
+          - quiet
+          - loglevel=3
+          - rd.systemd.show_status=auto
+          - rd.udev.log_level=3
+          - vt.global_cursor_default=0
+          - debugfs=on
+          # zswap
+          - zswap.enabled=1
+          - zswap.compressor=lz4
+          - zswap.max_pool_percent=30
+          # apparmor
+          - apparmor=1
+          - security=apparmor
+          # disable watchdog
+          - nowatchdog
+          - nmi_watchdog=0
+          # disable sss
+          - libahci.ignore_sss=1
+          # required by oomd
+          - swapaccount=1
+          - systemd.unified_cgroup_hierarchy=1
+          # https://kspp.github.io/Recommended_Settings#kernel-command-line-options
+          - randomize_kstack_offset=on
+          - init_on_alloc=1
+          - init_on_free=1
+          - hardened_usercopy=1
+          - page_alloc.shuffle=1
+          - slab_nomerge
+          - pti=on
+          - iommu=force
+          - iommu.passthrough=0
+          - iommu.strict=1
+          - mitigations=auto
+          - kfence.sample_interval=100
+          - vsyscall=none
+          - vdso32=0
+          - hash_pointers=always
+          # - cfi=kcfi
+          # https://github.com/Kicksecure/security-misc/blob/master/etc/default/grub.d/40_kernel_hardening.cfg
+          - random.trust_bootloader=off
+          - random.trust_cpu=off
+          - extra_latent_entropy
+          # rcu
+          - preempt=full
+          - rcu_nocbs=all
+          - rcutree.enable_rcu_lazy=1

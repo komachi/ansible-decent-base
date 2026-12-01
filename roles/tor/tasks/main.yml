@@ -1,0 +1,24 @@
+---
+- name: Install Tor
+  register: tor_install
+  until: tor_install is succeeded
+  ansible.builtin.apt:
+    name:
+      - tor
+      - torsocks
+    state: present
+
+- name: Configure Tor
+  ansible.builtin.copy:
+    src: tor/torrc
+    dest: /etc/tor/torrc
+    owner: debian-tor
+    group: debian-tor
+    mode: "0640"
+  register: tor_configure
+
+- name: Enable Tor service
+  ansible.builtin.systemd:
+    name: tor@default
+    enabled: true
+    state: "{{ 'restarted' if tor_configure.changed else 'started' }}"

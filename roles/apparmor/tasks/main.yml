@@ -1,0 +1,17 @@
+---
+- name: Configure apparmor
+  ansible.builtin.lineinfile:
+    path: /etc/apparmor/parser.conf
+    line: "{{ item }}"
+  loop:
+    - quiet
+    - write-cache
+    - cache-loc=/var/cache/apparmor/
+    - Optimize=compress-fast
+
+- name: Ensure additional apparmor profiles packages is present
+  ansible.builtin.apt:
+    name:
+      - apparmor-profiles
+      - apparmor-profiles-extra
+    state: present

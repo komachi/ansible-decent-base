@@ -1,0 +1,64 @@
+---
+- name: Make sure systemd-resolved is disabled
+  ansible.builtin.systemd:
+    name: systemd-resolved
+    state: stopped
+    enabled: false
+  ignore_errors: true # noqa: ignore-errors
+
+- name: Install required packages
+  register: dns_install
+  until: dns_install is succeeded
+  ansible.builtin.apt:
+    name:
+      - openresolv
+      - stubby
+      - unbound
+    state: present
+  tags:
+    - dependencies
+
+- name: Configure stubby
+  ansible.builtin.copy:
+    src: stubby.yml
+    dest: /etc/stubby/stubby.yml
+    mode: "0444"
+  notify:
+    - Restart stubby
+
+- name: Ensure stubby is enabled
+  ansible.builtin.systemd:
+    name: stubby
+    enabled: true
+
+- name: Ensures /etc/unbound/lists.d exists
+  ansible.builtin.file:
+    path: /etc/unbound/lists.d
+    state: directory
+    owner: unbound
+    group: unbound
+    mode: "0555"
+
+- name: Configure unbound
+  ansible.builtin.copy:
+    src: unbound.conf
+    dest: /etc/unbound/unbound.conf
+    mode: "0555"
+    owner: unbound
+    group: unbound
+  notify:
+    - Reload unbound
+
+- name: Ensure unbound is enabled
+  ansible.builtin.systemd:
+    name: unbound
+    enabled: true
+
+- name: Set our local dns resolver
+  ansible.builtin.lineinfile:
+    path: /etc/resolvconf.conf
+    regexp: ^name_servers=
+    line: name_servers="::1 127.0.0.1"
+    mode: "0440"
+  notify:
+    - Regenerate resolvconf

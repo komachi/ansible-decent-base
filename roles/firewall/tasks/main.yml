@@ -1,0 +1,42 @@
+---
+- name: Install nftables
+  register: firewall_install_nftables
+  until: firewall_install_nftables is succeeded
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+
+- name: List non-virtual interfaces
+  ansible.builtin.command: find /sys/class/net -mindepth 1 -maxdepth 1 -lname '*virtual*' -prune -o -printf '%f\n'
+  register: firewall_find_interfaces
+  changed_when: false
+
+- name: Ensures nftables dirs exists
+  ansible.builtin.file:
+    path: "/etc/nftables.d/{{ item }}"
+    state: directory
+    mode: "0650"
+  loop:
+    - variables
+    - netdev/ingress
+    - filter/input
+    - filter/forward
+    - filter/output
+    - nat/prerouting
+    - nat/input
+    - nat/postrouting
+    - nat/output
+    - mangle/prerouting
+
+- name: Configure nftables
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    mode: "0640"
+  register: firewall_nftables_config
+
+- name: Enable nftables service
+  ansible.builtin.systemd:
+    name: nftables
+    enabled: true
+    state: "{{ 'restarted' if firewall_nftables_config.changed else 'started' }}"

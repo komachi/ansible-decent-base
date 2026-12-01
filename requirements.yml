@@ -1,0 +1,15 @@
+collections:
+  - name: debops.debops
+    source: https://galaxy.ansible.com
+    version: "3.4.1"
+  - name: devsec.hardening
+    source: https://galaxy.ansible.com
+    version: "11.0.0"
+  - name: community.general
+    source: https://galaxy.ansible.com
+  - name: ansible.posix
+    source: https://galaxy.ansible.com
+roles:
+  - name: gantsign.keyboard
+    src: git+https://github.com/gantsign/ansible-role-keyboard.git
+    version: 372f2973fdec81ee503324c787e15842c2bc0f44
